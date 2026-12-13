@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>शोक बस्त्र - क्रिया के कपड़े</title>
+<style>
+:root{--g:#14532d;--bg:#f6fbf7;--line:#cfe5d6;--soft:#e0f2e6;--mute:#5c8070}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--g);font:16px/1.45 system-ui,"Noto Sans Devanagari",sans-serif;color-scheme:light}
+main{max-width:720px;margin:0 auto;padding:12px 16px 40px}
+button,input,textarea,select{font:inherit;color:var(--g)}
+input,textarea,select{width:100%;padding:11px;border:1px solid var(--line);border-radius:10px;background:#fff;margin:4px 0 10px}
+.btn{display:block;width:100%;text-align:center;text-decoration:none;background:var(--g);color:#fff;border:2px solid var(--g);border-radius:10px;padding:10px;margin-top:8px;font-weight:700;cursor:pointer}
+.btn.o{background:#fff;color:var(--g)}
+.btn:disabled{opacity:.5}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px;margin-bottom:10px;overflow-wrap:anywhere}
+.msg{background:#fff6d6;color:#6b5200;border-radius:10px;padding:10px;margin:10px 0}
+small{color:var(--mute)}
+nav{display:flex;justify-content:space-around;flex-wrap:wrap;background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:2}
+nav button,nav a{background:none;border:0;padding:13px 8px;font-weight:700;color:var(--g);text-decoration:none;cursor:pointer}
+nav .on{box-shadow:inset 0 -3px var(--g)}
+h2{margin:8px 0}
+header{background:var(--g);color:#fff;text-align:center;position:relative;height:176px;padding-top:18px;overflow:hidden}
+h1{margin:0;font-size:clamp(34px,11vw,48px);line-height:1.35}
+.inc{position:absolute;bottom:0;width:min(110px,23vw)}.inc.l{left:0}.inc.r{right:0;transform:scaleX(-1)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.item{display:flex;flex-direction:column;cursor:pointer;margin:0}.item .btn{margin-top:auto}
+.pic{background:var(--soft);border-radius:9px;aspect-ratio:1;display:flex;align-items:center;justify-content:center;overflow:hidden;margin-bottom:8px}
+.pic img{width:100%;height:100%;object-fit:contain}.pic.big{max-width:420px;margin:0 auto 8px}
+.pr{font-weight:700;font-size:19px;margin:4px 0}.qr{max-width:220px;display:block}
+#ask{position:fixed;inset:0;background:#14532dcc;display:grid;place-items:center;padding:20px;z-index:5}#ask[hidden]{display:none}
+.thumb{width:64px;height:64px;object-fit:cover;border-radius:8px;float:right;margin-left:8px}
+nav[hidden]{display:none}
+</style>
+</head>
+<body>
+<template id="shop">
+<header>
+  <canvas class="inc l" width="330" height="528" aria-hidden="true"></canvas>
+  <canvas class="inc r" width="330" height="528" aria-hidden="true"></canvas>
+  <svg width="50" height="30" viewBox="0 0 60 36" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><path d="M30 2c-9 9-9 20 0 30 9-10 9-21 0-30zM30 32C15 32 8 22 9 11c11 2 19 9 21 21zm0 0c15 0 22-10 21-21-11 2-19 9-21 21zM30 33C18 37 7 31 3 23c8-2 18 0 27 10zm0 0c12 4 23-2 27-10-8-2-18 0-27 10z"/></svg>
+  <h1>शोक बस्त्र</h1>
+  <div>क्रिया के कपड़े</div>
+</header>
+<nav>
+  <button data-go="home">Home</button><button data-go="products">Products</button>
+  <button data-go="cart">Cart <span id="count"></span></button><a id="chat" target="_blank" rel="noopener">Chat</a>
+  <button id="country"></button>
+</nav>
+<main id="app">Loading…</main>
+<div id="ask" hidden><div class="card"><h2>Where are you shopping from?</h2><button class="btn" data-c="IN">India (₹)</button><button class="btn o" data-c="NP">Nepal (NPR)</button></div></div>
+</template>
+<template id="adm">
+<nav id="tabs" hidden><button data-t="products">Products</button><button data-t="orders">Orders</button><button data-t="settings">Settings</button><button data-t="out">Sign out</button></nav>
+<main id="app">Loading…</main>
+</template>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
+<script>
+// Paste your two Supabase values between the quotes.
+// Use the PUBLISHABLE (or "anon public") key only. Never the secret / service_role key.
+window.SHOK = {
+  url: "https://ofmuljcfjzuusukmohvx.supabase.co",   // Project URL, e.g. https://xxxx.supabase.co
+  key: "sb_publishable_2d39nfrvmPRz4CPwQybwBA_YGTZEZ-c"    // Publishable key
+};
+
+// Shop opens normally. Admin panel opens when the address ends with #admin
+const isAdmin=location.hash==='#admin';
+document.body.prepend(document.getElementById(isAdmin?'adm':'shop').content.cloneNode(true));
+addEventListener('hashchange',()=>{if((location.hash==='#admin')!==isAdmin)location.reload()});
+if(isAdmin){document.title='Shok Bastra Admin';adminApp()}else shopApp();
+function shopApp(){
+const $=s=>document.querySelector(s), app=$('#app');
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
+const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
+const cfg=window.SHOK||{}, demo=!(cfg.url&&cfg.key);
+let db, products=[], cart=load('cart',[]), country=load('country',null), view='home', query='';
+let S={whatsapp_in:'917338189518',whatsapp_np:'9779812739911',np_rate:1.6,delivery_in:0,delivery_np:0,free_above_in:0,free_above_np:0,pay_in:'',pay_np:'',qr_in_url:'',qr_np_url:''};
+const NP=()=>country==='NP';
+const price=p=>NP()?Math.round(p.price_inr*S.np_rate):Number(p.price_inr);
+const money=n=>(NP()?'NPR ':'₹')+Number(n).toLocaleString('en-IN');
+const wa=()=>String(NP()?S.whatsapp_np:S.whatsapp_in).replace(/\D/g,'');
+const shirt='<svg viewBox="0 0 100 92" width="60%"><path d="M34 8Q50 20 66 8L92 25 82 43 72 38V86H28V38L18 43 8 25Z" fill="#fff" stroke="#14532d" stroke-width="2.5" stroke-linejoin="round"/></svg>';
+const pic=p=>p.image_url?`<img src="${esc(p.image_url)}" alt="${esc(p.name)}">`:shirt;
+const byId=id=>products.find(p=>p.id===id);
+
+function setCountry(c){country=c;save('country',c);$('#ask').hidden=true;render()}
+function keep(){save('cart',cart);$('#count').textContent=cart.reduce((a,i)=>a+i.qty,0)||''}
+function go(v){view=v;render();scrollTo(0,0)}
+
+function render(){
+  $('#country').textContent=NP()?'Nepal ▾':'India ▾';
+  $('#chat').href='https://wa.me/'+wa();
+  document.querySelectorAll('[data-go]').forEach(b=>b.className=b.dataset.go===view?'on':'');
+  keep();
+  if(view==='cart')return renderCart();
+  if(view.startsWith('p:'))return renderProduct(byId(view.slice(2)));
+  app.innerHTML=(demo?'<div class="msg">Preview mode: sample products. Orders are not saved.</div>':'')+
+    '<input id="q" placeholder="Search products" value="'+esc(query)+'"><div class="grid" id="grid"></div>';
+  $('#q').oninput=e=>{query=e.target.value;grid()};
+  grid();
+}
+function grid(){
+  const list=products.filter(p=>(p.name+' '+p.code).toLowerCase().includes(query.toLowerCase()));
+  $('#grid').innerHTML=list.map(p=>`<div class="card item" data-open="${esc(p.id)}"><div class="pic">${pic(p)}</div><b>${esc(p.name)}</b><div class="pr">${money(price(p))}</div><button class="btn">${p.available?'View':'Sold out'}</button></div>`).join('')||'<p>No products yet.</p>';
+}
+function renderProduct(p){
+  if(!p)return go('home');
+  app.innerHTML=`<div class="card"><div class="pic big">${pic(p)}</div><h2>${esc(p.name)}</h2><small>Code: ${esc(p.code)}</small><div class="pr">${money(price(p))}</div>
+  <ul>${(p.points||[]).map(t=>`<li>${esc(t)}</li>`).join('')}</ul>
+  ${p.sizes?.length?`<label>Size<select id="size"><option value="">Choose size</option>${p.sizes.map(s=>`<option>${esc(s)}</option>`).join('')}</select></label>`:''}
+  <label>Quantity<input id="qty" type="number" min="1" max="50" value="1"></label><div id="err"></div>
+  <button class="btn o" id="add" ${p.available?'':'disabled'}>Add to cart</button><button class="btn" id="buy" ${p.available?'':'disabled'}>Buy now</button></div>`;
+  const add=()=>{
+    const size=$('#size')?.value||'', qty=Math.min(50,Math.max(1,parseInt($('#qty').value)||1));
+    if(p.sizes?.length&&!size){$('#err').innerHTML='<div class="msg">Please choose a size.</div>';return false}
+    const old=cart.find(i=>i.product_id===p.id&&i.size===size);
+    old?old.qty=Math.min(50,old.qty+qty):cart.push({product_id:p.id,size,qty});
+    keep();return true};
+  $('#add').onclick=()=>{if(add())$('#err').innerHTML='<div class="msg">Added to cart.</div>'};
+  $('#buy').onclick=()=>{if(add())go('cart')};
+}
+function totals(){
+  const sub=cart.reduce((a,i)=>a+price(byId(i.product_id))*i.qty,0);
+  const free=Number(NP()?S.free_above_np:S.free_above_in);
+  const del=free>0&&sub>=free?0:Number(NP()?S.delivery_np:S.delivery_in);
+  return {sub,del,total:sub+del};
+}
+function renderCart(){
+  cart=cart.filter(i=>byId(i.product_id)?.available);keep();
+  if(!cart.length){app.innerHTML='<p>Your cart is empty.</p>';return}
+  const t=totals(), c=load('customer',{}), pay=NP()?S.pay_np:S.pay_in, qr=NP()?S.qr_np_url:S.qr_in_url;
+  app.innerHTML=cart.map((i,n)=>{const p=byId(i.product_id);return `<div class="card"><b>${esc(p.name)}</b><br><small>${esc(p.code)}${i.size?' · Size '+esc(i.size):''}</small><div>${i.qty} × ${money(price(p))}</div><button class="btn o" data-remove="${n}">Remove</button></div>`}).join('')+
+  `<div class="card">Items: ${money(t.sub)}<br>Delivery: ${t.del?money(t.del):'Free'}<br><b>Total: ${money(t.total)}</b></div>
+  <form id="f" class="card"><h2>Delivery details</h2>
+  <label>Full name<input id="name" required maxlength="100" value="${esc(c.name)}"></label>
+  <label>Contact number<input id="phone" type="tel" required value="${esc(c.phone)}"></label>
+  <label>Delivery location (full address)<textarea id="address" required maxlength="500" rows="3">${esc(c.address)}</textarea></label>
+  <p><b>Payment:</b> Cash on delivery${pay?' or '+esc(pay):''}</p>${qr?`<img class="qr" src="${esc(qr)}" alt="Payment QR">`:''}
+  <div id="err"></div>
+  <button class="btn" value="website">Confirm on Website</button><button class="btn o" value="whatsapp">Confirm on WhatsApp</button></form>`;
+  $('#f').onsubmit=order;
+}
+async function order(e){
+  e.preventDefault();
+  const channel=e.submitter?.value||'website', err=m=>$('#err').innerHTML=`<div class="msg">${esc(m)}</div>`;
+  const c={name:$('#name').value.trim(),phone:$('#phone').value.replace(/[\s()-]/g,''),address:$('#address').value.trim()};
+  if(!c.name)return err('Enter your name.');
+  if(!/^\+?\d{7,15}$/.test(c.phone))return err('Enter a correct contact number.');
+  if(c.address.length<5)return err('Enter your full address.');
+  save('customer',c);
+  const buttons=[...$('#f').querySelectorAll('button')];buttons.forEach(b=>b.disabled=true);
+  const id=crypto.randomUUID(), t=totals();
+  if(!demo){
+    const {error}=await db.from('orders').insert({id,country,customer_name:c.name,phone:c.phone,address:c.address,channel,items:cart});
+    if(error){buttons.forEach(b=>b.disabled=false);return err('Order not saved: '+error.message)}
+  }
+  const ref=id.slice(0,8).toUpperCase();
+  const text=['New order - Shok Bastra','Order: '+ref,'',...cart.map(i=>{const p=byId(i.product_id);return `${p.name}\nCode: ${p.code}${i.size?'\nSize: '+i.size:''}\nQty: ${i.qty} x ${money(price(p))}${p.image_url?'\nImage: '+p.image_url:''}\n`}),
+    'Delivery: '+(t.del?money(t.del):'Free'),'Total: '+money(t.total),'','Name: '+c.name,'Contact: '+c.phone,'Location: '+c.address].join('\n');
+  const link='https://wa.me/'+wa()+'?text='+encodeURIComponent(text);
+  cart=[];keep();
+  app.innerHTML=`<div class="card"><h2>${demo?'Preview only: order not saved':'Order confirmed'}</h2><p>Order number: <b>${ref}</b></p>${channel==='whatsapp'?`<p>Now tap Send in WhatsApp.</p><a class="btn" href="${esc(link)}">Open WhatsApp</a>`:'<p>We will contact you soon.</p>'}</div>`;
+  scrollTo(0,0);
+  if(channel==='whatsapp')location.href=link;
+}
+document.addEventListener('click',e=>{
+  const g=e.target.closest('[data-go]'), o=e.target.closest('[data-open]'), r=e.target.closest('[data-remove]'), c=e.target.closest('[data-c]');
+  if(g)go(g.dataset.go);
+  if(o)go('p:'+o.dataset.open);
+  if(r){cart.splice(+r.dataset.remove,1);renderCart()}
+  if(c)setCountry(c.dataset.c);
+});
+$('#country').onclick=()=>$('#ask').hidden=false;
+
+(async()=>{
+  if(!country){
+    const z=Intl.DateTimeFormat().resolvedOptions().timeZone;
+    country=/Katmandu|Kathmandu/.test(z)?'NP':/Kolkata|Calcutta/.test(z)?'IN':null;
+    if(!country){country='IN';$('#ask').hidden=false}
+  }
+  if(demo){
+    const d=(id,code,name,price_inr)=>({id,code,name,price_inr,sizes:['Free size'],points:['Sample point 1','Sample point 2','Sample point 3','Sample point 4','Sample point 5'],available:true});
+    products=[d('1','SB001','White Dhoti',500),d('2','SB002','Kriya Full Set',1500)];
+  }else{
+    try{
+      db=supabase.createClient(cfg.url,cfg.key);
+      const [p,s]=await Promise.all([db.from('products').select('*').order('created_at',{ascending:false}),db.from('settings').select('*').single()]);
+      if(p.error||s.error)throw p.error||s.error;
+      products=p.data;S=s.data;
+    }catch(e){app.innerHTML='<div class="msg">The shop could not load. Please try again later.<br><small>'+esc(e.message)+'</small></div>';return}
+  }
+  render();
+})();
+
+let seed=7; const R=()=>(seed=(seed*16807)%2147483647)/2147483647;
+document.querySelectorAll('.inc').forEach(cv=>{const g=cv.getContext('2d');
+const base=[105,452], tips=[[48,235],[100,190],[168,252]];
+tips.forEach(([x,y],i)=>{const bx=base[0]+(i-1)*9, by=base[1];
+ const at=t=>[bx+(x-bx)*t, by+(y-by)*t];
+ const seg=(a,b,w,c)=>{g.strokeStyle=c;g.lineWidth=w;g.lineCap='round';g.beginPath();g.moveTo(...at(a));g.lineTo(...at(b));g.stroke()};
+ seg(0,.38,4,'#b98d52'); seg(0,.38,1.4,'#e8c68d');
+ seg(.36,.96,11,'#5a3d27'); seg(.37,.95,6,'#7a5636');
+ for(let k=0;k<500;k++){const t=.37+R()*.58,[px,py]=at(t);g.fillStyle=R()<.5?'#a57f57':'#4a3322';g.fillRect(px+(R()-.5)*9,py+(R()-.5)*3,1.7,1.7)}
+ seg(.955,1.04,9,'#b9b6ae'); for(let k=0;k<60;k++){const[px,py]=at(.955+R()*.09);g.fillStyle=R()<.5?'#e8e6e0':'#8f8b83';g.fillRect(px+(R()-.5)*8,py+(R()-.5)*3,2,2)}
+ const[ex,ey]=at(.952); let gl=g.createRadialGradient(ex,ey,0,ex,ey,20);
+ gl.addColorStop(0,'rgba(255,225,140,1)');gl.addColorStop(.25,'rgba(255,165,50,.85)');gl.addColorStop(1,'rgba(255,150,40,0)');
+ g.fillStyle=gl;g.fillRect(ex-20,ey-20,40,40);
+ const[sx,sy]=at(1.05);
+ for(let strand=0;strand<14;strand++){const off=R()*.9;g.filter='blur('+(1+strand*.35)+'px)';
+  let px=sx,py=sy; for(let n=1;n<=90;n++){const u=n/90, nx=sx+Math.sin(u*9+i*2+off)*u*30+Math.sin(u*23+strand)*u*u*9, ny=sy-u*(sy-8);
+   g.strokeStyle='rgba(235,245,240,'+(.3*(1-u)+.02)+')';g.lineWidth=1+u*5;g.beginPath();g.moveTo(px,py);g.lineTo(nx,ny);g.stroke();px=nx;py=ny}}
+ g.filter='none';});
+const br=(y0,y1)=>{let l=g.createLinearGradient(40,0,170,0);[[0,'#6e4f16'],[.22,'#c99b3c'],[.38,'#fff0b8'],[.55,'#d4a844'],[1,'#6e4f16']].forEach(a=>l.addColorStop(...a));return l};
+g.shadowColor='rgba(0,30,15,.6)';g.shadowBlur=18;g.shadowOffsetY=8;
+g.fillStyle=br();g.beginPath();g.moveTo(52,458);g.bezierCurveTo(58,500,152,500,158,458);g.fill();
+g.shadowColor='transparent';g.beginPath();g.ellipse(105,458,55,13,0,0,7);g.fill();
+g.fillStyle='#8a6a2a';g.beginPath();g.ellipse(105,458,45,8,0,0,7);g.fill();
+g.fillStyle='#cfc8b8';g.beginPath();g.ellipse(105,459,40,6,0,0,7);g.fill();
+g.fillStyle=br();g.beginPath();g.ellipse(105,498,28,7,0,0,7);g.fill();
+tips.forEach((t,i)=>{const bx=105+(i-1)*9;g.strokeStyle='#b98d52';g.lineWidth=4;g.beginPath();g.moveTo(bx,460);g.lineTo(bx+(t[0]-bx)*.05,460+(t[1]-452)*.05);g.stroke()});
+});
+
+}
+function adminApp(){
+const $=s=>document.querySelector(s), app=$('#app');
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const cfg=window.SHOK||{};
+let db, tab='products';
+const say=m=>{const b=$('#err');b.innerHTML=`<div class="msg">${esc(m)}</div>`;b.scrollIntoView({block:'nearest'})};
+const field=(id,label,val='',extra='')=>`<label>${label}<input id="${id}" value="${esc(val)}" ${extra}></label>`;
+
+function login(){
+  $('#tabs').hidden=true;
+  app.innerHTML=`<form id="f" class="card"><h2>Admin sign in</h2>${field('email','Email','','type="email" required')}${field('pass','Password','','type="password" required')}<div id="err"></div><button class="btn">Sign in</button></form>`;
+  $('#f').onsubmit=async e=>{e.preventDefault();const {error}=await db.auth.signInWithPassword({email:$('#email').value,password:$('#pass').value});error?say(error.message):start()};
+}
+async function start(){
+  const {data:{session}}=await db.auth.getSession();
+  if(!session)return login();
+  const {data,error}=await db.rpc('is_admin');
+  if(error||!data){app.innerHTML='<div class="msg">This account is not added as admin yet.</div><button class="btn" id="x">Sign out</button>';$('#x').onclick=signOut;return}
+  $('#tabs').hidden=false;show(tab);
+}
+async function signOut(){await db.auth.signOut();login()}
+function show(t){
+  tab=t;document.querySelectorAll('[data-t]').forEach(b=>b.className=b.dataset.t===t?'on':'');
+  ({products,orders,settings})[t]().catch(e=>app.innerHTML=`<div class="msg">${esc(e.message)}</div>`);
+}
+async function upload(file){
+  const path=crypto.randomUUID()+'.'+(file.name.split('.').pop()||'jpg').toLowerCase().replace(/[^a-z0-9]/g,'');
+  const {error}=await db.storage.from('product-images').upload(path,file);
+  if(error)throw error;
+  return db.storage.from('product-images').getPublicUrl(path).data.publicUrl;
+}
+async function products(){
+  const {data,error}=await db.from('products').select('*').order('created_at',{ascending:false});
+  if(error)throw error;
+  app.innerHTML='<button class="btn" id="new">+ Add product</button><br>'+data.map(p=>`<div class="card">${p.image_url?`<img class="thumb" src="${esc(p.image_url)}" alt="">`:''}<b>${esc(p.name)}</b><br><small>${esc(p.code)} · ₹${esc(p.price_inr)} · ${p.available?'Available':'Sold out'}</small><button class="btn o" data-edit="${esc(p.id)}">Edit</button></div>`).join('');
+  $('#new').onclick=()=>edit({sizes:[],points:[],available:true});
+  app.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>edit(data.find(p=>p.id===b.dataset.edit)));
+}
+function edit(p){
+  app.innerHTML=`<form id="f" class="card"><h2>${p.id?'Edit':'Add'} product</h2>
+  <label>Photo<input id="photo" type="file" accept="image/*"></label>
+  ${field('code','Product code',p.code,'required')}${field('name','Product name (any language)',p.name,'required')}
+  ${field('price','Price in INR',p.price_inr,'type="number" min="0" step="0.01" required')}
+  ${field('sizes','Sizes, separated by commas',(p.sizes||[]).join(', '))}
+  ${[0,1,2,3,4].map(i=>field('pt'+i,'Description point '+(i+1),p.points?.[i])).join('')}
+  <label><input type="checkbox" id="av" ${p.available?'checked':''} style="width:auto"> Available</label><div id="err"></div>
+  <button class="btn" id="ok">Save</button><button type="button" class="btn o" id="back">Back</button>${p.id?'<button type="button" class="btn o" id="del">Delete</button>':''}</form>`;
+  $('#back').onclick=()=>show('products');
+  if(p.id)$('#del').onclick=async e=>{
+    if(!e.target.dataset.sure){e.target.dataset.sure=1;e.target.textContent='Tap again to delete';return}
+    const {error}=await db.from('products').delete().eq('id',p.id);error?say(error.message):show('products')};
+  $('#f').onsubmit=async e=>{e.preventDefault();$('#ok').disabled=true;
+    try{
+      const row={code:$('#code').value.trim(),name:$('#name').value.trim(),price_inr:Number($('#price').value),
+        sizes:$('#sizes').value.split(',').map(s=>s.trim().slice(0,20)).filter(Boolean),
+        points:[0,1,2,3,4].map(i=>$('#pt'+i).value.trim()).filter(Boolean),available:$('#av').checked};
+      const f=$('#photo').files[0];if(f)row.image_url=await upload(f);
+      const {error}=p.id?await db.from('products').update(row).eq('id',p.id):await db.from('products').insert(row);
+      if(error)throw error;show('products');
+    }catch(x){say(x.message);$('#ok').disabled=false}
+  };
+}
+const STATUS=['Pending','Confirmed','Paid','Shipped','Delivered','Cancelled'];
+async function orders(){
+  const {data,error}=await db.from('orders').select('*').order('created_at',{ascending:false}).limit(100);
+  if(error)throw error;
+  app.innerHTML='<button class="btn o" id="re">Refresh</button><div id="err"></div>'+(data.map(o=>{
+    const cur=o.country==='NP'?'NPR ':'₹';let n=o.phone.replace(/\D/g,'');
+    if(n.length===10)n=(o.country==='NP'?'977':'91')+n;
+    return `<div class="card"><b>${esc(o.id.slice(0,8).toUpperCase())}</b> · ${esc(o.country)} · ${esc(o.channel)}<br><small>${esc(new Date(o.created_at).toLocaleString())}</small>
+    ${o.items.map(i=>`<p>${i.image_url?`<img class="thumb" src="${esc(i.image_url)}" alt="">`:''}${esc(i.name)} (${esc(i.code)}) ${esc(i.size)} × ${esc(i.qty)} @ ${cur}${esc(i.price)}</p>`).join('')}
+    <b>Total ${cur}${esc(o.total)}</b><br>${esc(o.customer_name)} · ${esc(o.phone)}<br>${esc(o.address)}
+    <label>Status<select data-id="${esc(o.id)}">${STATUS.map(s=>`<option ${s===o.status?'selected':''}>${s}</option>`).join('')}</select></label>
+    <a class="btn o" target="_blank" rel="noopener" href="https://wa.me/${n}">WhatsApp customer</a></div>`}).join('')||'<p>No orders yet.</p>');
+  $('#re').onclick=()=>show('orders');
+  app.querySelectorAll('[data-id]').forEach(s=>s.onchange=async()=>{const {error}=await db.from('orders').update({status:s.value}).eq('id',s.dataset.id);if(error)say(error.message)});
+}
+async function settings(){
+  const {data:s,error}=await db.from('settings').select('*').single();
+  if(error)throw error;
+  const num=(k,l)=>field(k,l,s[k],'type="number" min="0" step="any" required');
+  app.innerHTML=`<form id="f" class="card"><h2>Settings</h2>
+  ${field('whatsapp_in','India WhatsApp (with 91)',s.whatsapp_in,'required')}${field('whatsapp_np','Nepal WhatsApp (with 977)',s.whatsapp_np,'required')}
+  ${num('np_rate','Nepal price = INR ×')}${num('delivery_in','India delivery charge (₹)')}${num('free_above_in','India free delivery above ₹ (0 = off)')}
+  ${num('delivery_np','Nepal delivery charge (NPR)')}${num('free_above_np','Nepal free delivery above NPR (0 = off)')}
+  ${field('pay_in','India UPI ID or number',s.pay_in)}<label>India QR image<input id="qr_in" type="file" accept="image/*"></label>
+  ${field('pay_np','Nepal eSewa / Khalti / bank',s.pay_np)}<label>Nepal QR image<input id="qr_np" type="file" accept="image/*"></label>
+  <div id="err"></div><button class="btn" id="ok">Save settings</button></form>`;
+  $('#f').onsubmit=async e=>{e.preventDefault();$('#ok').disabled=true;
+    try{
+      const row={};
+      for(const k of ['np_rate','delivery_in','delivery_np','free_above_in','free_above_np'])row[k]=Number($('#'+k).value);
+      for(const k of ['whatsapp_in','whatsapp_np'])row[k]=$('#'+k).value.replace(/\D/g,'');
+      for(const k of ['pay_in','pay_np'])row[k]=$('#'+k).value.trim();
+      for(const c of ['in','np']){const f=$('#qr_'+c).files[0];if(f)row['qr_'+c+'_url']=await upload(f)}
+      const {error}=await db.from('settings').update(row).eq('id',1);
+      if(error)throw error;say('Saved.');
+    }catch(x){say(x.message)}
+    $('#ok').disabled=false};
+}
+$('#tabs').onclick=e=>{const t=e.target.dataset.t;if(t)t==='out'?signOut():show(t)};
+if(!(cfg.url&&cfg.key))app.innerHTML='<div class="msg">Add your Supabase URL and publishable key in config.js first.</div>';
+else{db=supabase.createClient(cfg.url,cfg.key);start()}
+}
+</script>
+</body>
+</html>
