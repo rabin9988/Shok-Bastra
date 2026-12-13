@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>शोक बस्त्र - क्रिया के कपड़े</title>
+<link rel="preconnect" href="https://ofmuljcfjzuusukmohvx.supabase.co" crossorigin>
 <style>
 :root{--g:#14532d;--bg:#f6fbf7;--line:#cfe5d6;--soft:#e0f2e6;--mute:#5c8070}
 *{box-sizing:border-box}
@@ -55,7 +56,6 @@ nav[hidden]{display:none}
 <nav id="tabs" hidden><button data-t="products">Products</button><button data-t="orders">Orders</button><button data-t="settings">Settings</button><button data-t="out">Sign out</button></nav>
 <main id="app">Loading…</main>
 </template>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
 <script>
 // Paste your two Supabase values between the quotes.
 // Use the PUBLISHABLE (or "anon public") key only. Never the secret / service_role key.
@@ -68,14 +68,22 @@ window.SHOK = {
 const isAdmin=location.hash==='#admin';
 document.body.prepend(document.getElementById(isAdmin?'adm':'shop').content.cloneNode(true));
 addEventListener('hashchange',()=>{if((location.hash==='#admin')!==isAdmin)location.reload()});
-if(isAdmin){document.title='Shok Bastra Admin';adminApp()}else shopApp();
+if(isAdmin){document.title='Shok Bastra Admin';
+  // The large library is only needed by the admin panel
+  const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js';s.onload=adminApp;
+  s.onerror=()=>document.getElementById('app').textContent='Could not load. Check your internet and refresh.';
+  document.head.append(s)}else shopApp();
 function shopApp(){
 const $=s=>document.querySelector(s), app=$('#app');
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
 const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
 const cfg=window.SHOK||{}, demo=!(cfg.url&&cfg.key);
-let db, products=[], cart=load('cart',[]), country=load('country',null), view='home', query='';
+const rest=async(path,opt={})=>{
+  const r=await fetch(cfg.url+'/rest/v1/'+path,{...opt,headers:{apikey:cfg.key,...opt.headers}});
+  if(!r.ok)throw new Error((await r.json().catch(()=>({}))).message||'Please try again');
+  return opt.method==='POST'?null:r.json()};
+let products=[], cart=load('cart',[]), country=load('country',null), view='home', query='';
 let S={whatsapp_in:'917338189518',whatsapp_np:'9779812739911',np_rate:1.6,delivery_in:0,delivery_np:0,free_above_in:0,free_above_np:0,pay_in:'',pay_np:'',qr_in_url:'',qr_np_url:''};
 const NP=()=>country==='NP';
 const price=p=>NP()?Math.round(p.price_inr*S.np_rate):Number(p.price_inr);
@@ -155,8 +163,8 @@ async function order(e){
   const buttons=[...$('#f').querySelectorAll('button')];buttons.forEach(b=>b.disabled=true);
   const id=crypto.randomUUID(), t=totals();
   if(!demo){
-    const {error}=await db.from('orders').insert({id,country,customer_name:c.name,phone:c.phone,address:c.address,channel,items:cart});
-    if(error){buttons.forEach(b=>b.disabled=false);return err('Order not saved: '+error.message)}
+    try{await rest('orders',{method:'POST',headers:{'Content-Type':'application/json',Prefer:'return=minimal'},body:JSON.stringify({id,country,customer_name:c.name,phone:c.phone,address:c.address,channel,items:cart})})}
+    catch(x){buttons.forEach(b=>b.disabled=false);return err('Order not saved: '+x.message)}
   }
   const ref=id.slice(0,8).toUpperCase();
   const text=['New order - Shok Bastra','Order: '+ref,'',...cart.map(i=>{const p=byId(i.product_id);return `${p.name}\nCode: ${p.code}${i.size?'\nSize: '+i.size:''}\nQty: ${i.qty} x ${money(price(p))}\nView product: ${link2product(p.id)}${p.image_url?'\nPhoto: '+p.image_url:''}\n`}),
@@ -186,18 +194,21 @@ $('#country').onclick=()=>$('#ask').hidden=false;
     const d=(id,code,name,price_inr)=>({id,code,name,price_inr,sizes:['Free size'],points:['Sample point 1','Sample point 2','Sample point 3','Sample point 4','Sample point 5'],available:true});
     products=[d('1','SB001','White Dhoti',500),d('2','SB002','Kriya Full Set',1500)];
   }else{
+    // Show the last saved products immediately, then refresh them
+    const old=load('shop',null); let shown=false;
+    if(old){products=old.p;S=old.s;fromLink();if(!view.startsWith('p:')||byId(view.slice(2))){render();shown=true}}
     try{
-      db=supabase.createClient(cfg.url,cfg.key);
-      const [p,s]=await Promise.all([db.from('products').select('*').order('created_at',{ascending:false}),db.from('settings').select('*').single()]);
-      if(p.error||s.error)throw p.error||s.error;
-      products=p.data;S=s.data;
-    }catch(e){app.innerHTML='<div class="msg">The shop could not load. Please try again later.<br><small>'+esc(e.message)+'</small></div>';return}
+      const [p,s]=await Promise.all([rest('products?select=*&order=created_at.desc'),rest('settings?select=*&id=eq.1')]);
+      products=p;S=s[0];save('shop',{p,s:s[0]});
+      addEventListener('hashchange',()=>{fromLink();render()});
+      if(shown){if(view==='home'||view==='products')grid();return}
+    }catch(e){if(!shown)app.innerHTML='<div class="msg">The shop could not load. Please try again later.<br><small>'+esc(e.message)+'</small></div>';return}
   }
   fromLink();render();
   addEventListener('hashchange',()=>{fromLink();render()});
 })();
 
-let seed=7; const R=()=>(seed=(seed*16807)%2147483647)/2147483647;
+setTimeout(()=>{let seed=7; const R=()=>(seed=(seed*16807)%2147483647)/2147483647;
 document.querySelectorAll('.inc').forEach(cv=>{const g=cv.getContext('2d');
 const base=[105,452], tips=[[48,235],[100,190],[168,252]];
 tips.forEach(([x,y],i)=>{const bx=base[0]+(i-1)*9, by=base[1];
@@ -211,10 +222,12 @@ tips.forEach(([x,y],i)=>{const bx=base[0]+(i-1)*9, by=base[1];
  gl.addColorStop(0,'rgba(255,225,140,1)');gl.addColorStop(.25,'rgba(255,165,50,.85)');gl.addColorStop(1,'rgba(255,150,40,0)');
  g.fillStyle=gl;g.fillRect(ex-20,ey-20,40,40);
  const[sx,sy]=at(1.05);
- for(let strand=0;strand<14;strand++){const off=R()*.9;g.filter='blur('+(1+strand*.35)+'px)';
+ const layer=document.createElement('canvas');layer.width=cv.width/4;layer.height=cv.height/4;const m=layer.getContext('2d');m.scale(.25,.25);
+ for(let strand=0;strand<14;strand++){const off=R()*.9;
   let px=sx,py=sy; for(let n=1;n<=90;n++){const u=n/90, nx=sx+Math.sin(u*9+i*2+off)*u*30+Math.sin(u*23+strand)*u*u*9, ny=sy-u*(sy-8);
-   g.strokeStyle='rgba(235,245,240,'+(.3*(1-u)+.02)+')';g.lineWidth=1+u*5;g.beginPath();g.moveTo(px,py);g.lineTo(nx,ny);g.stroke();px=nx;py=ny}}
- g.filter='none';});
+   m.strokeStyle='rgba(235,245,240,'+(.3*(1-u)+.02)+')';m.lineWidth=1+u*5;m.beginPath();m.moveTo(px,py);m.lineTo(nx,ny);m.stroke();px=nx;py=ny}}
+ g.drawImage(layer,0,0,cv.width,cv.height);
+});
 const br=(y0,y1)=>{let l=g.createLinearGradient(40,0,170,0);[[0,'#6e4f16'],[.22,'#c99b3c'],[.38,'#fff0b8'],[.55,'#d4a844'],[1,'#6e4f16']].forEach(a=>l.addColorStop(...a));return l};
 g.shadowColor='rgba(0,30,15,.6)';g.shadowBlur=18;g.shadowOffsetY=8;
 g.fillStyle=br();g.beginPath();g.moveTo(52,458);g.bezierCurveTo(58,500,152,500,158,458);g.fill();
@@ -224,6 +237,7 @@ g.fillStyle='#cfc8b8';g.beginPath();g.ellipse(105,459,40,6,0,0,7);g.fill();
 g.fillStyle=br();g.beginPath();g.ellipse(105,498,28,7,0,0,7);g.fill();
 tips.forEach((t,i)=>{const bx=105+(i-1)*9;g.strokeStyle='#b98d52';g.lineWidth=4;g.beginPath();g.moveTo(bx,460);g.lineTo(bx+(t[0]-bx)*.05,460+(t[1]-452)*.05);g.stroke()});
 });
+},50);
 
 }
 function adminApp(){
