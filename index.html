@@ -82,12 +82,14 @@ const price=p=>NP()?Math.round(p.price_inr*S.np_rate):Number(p.price_inr);
 const money=n=>(NP()?'NPR ':'₹')+Number(n).toLocaleString('en-IN');
 const wa=()=>String(NP()?S.whatsapp_np:S.whatsapp_in).replace(/\D/g,'');
 const shirt='<svg viewBox="0 0 100 92" width="60%"><path d="M34 8Q50 20 66 8L92 25 82 43 72 38V86H28V38L18 43 8 25Z" fill="#fff" stroke="#14532d" stroke-width="2.5" stroke-linejoin="round"/></svg>';
-const pic=p=>p.image_url?`<img src="${esc(p.image_url)}" alt="${esc(p.name)}">`:shirt;
+const pic=p=>p.image_url?`<img loading="lazy" src="${esc(p.image_url)}" alt="${esc(p.name)}">`:shirt;
 const byId=id=>products.find(p=>p.id===id);
 
 function setCountry(c){country=c;save('country',c);$('#ask').hidden=true;render()}
 function keep(){save('cart',cart);$('#count').textContent=cart.reduce((a,i)=>a+i.qty,0)||''}
-function go(v){view=v;render();scrollTo(0,0)}
+const link2product=id=>location.origin+location.pathname+'#p-'+id;
+function go(v){view=v;try{history.replaceState(null,'',v.startsWith('p:')?'#p-'+v.slice(2):location.pathname)}catch{}render();scrollTo(0,0)}
+function fromLink(){const m=location.hash.match(/^#p-(.+)$/);if(m)view='p:'+m[1]}
 
 function render(){
   $('#country').textContent=NP()?'Nepal ▾':'India ▾';
@@ -157,7 +159,7 @@ async function order(e){
     if(error){buttons.forEach(b=>b.disabled=false);return err('Order not saved: '+error.message)}
   }
   const ref=id.slice(0,8).toUpperCase();
-  const text=['New order - Shok Bastra','Order: '+ref,'',...cart.map(i=>{const p=byId(i.product_id);return `${p.name}\nCode: ${p.code}${i.size?'\nSize: '+i.size:''}\nQty: ${i.qty} x ${money(price(p))}${p.image_url?'\nImage: '+p.image_url:''}\n`}),
+  const text=['New order - Shok Bastra','Order: '+ref,'',...cart.map(i=>{const p=byId(i.product_id);return `${p.name}\nCode: ${p.code}${i.size?'\nSize: '+i.size:''}\nQty: ${i.qty} x ${money(price(p))}\nView product: ${link2product(p.id)}${p.image_url?'\nPhoto: '+p.image_url:''}\n`}),
     'Delivery: '+(t.del?money(t.del):'Free'),'Total: '+money(t.total),'','Name: '+c.name,'Contact: '+c.phone,'Location: '+c.address].join('\n');
   const link='https://wa.me/'+wa()+'?text='+encodeURIComponent(text);
   cart=[];keep();
@@ -191,7 +193,8 @@ $('#country').onclick=()=>$('#ask').hidden=false;
       products=p.data;S=s.data;
     }catch(e){app.innerHTML='<div class="msg">The shop could not load. Please try again later.<br><small>'+esc(e.message)+'</small></div>';return}
   }
-  render();
+  fromLink();render();
+  addEventListener('hashchange',()=>{fromLink();render()});
 })();
 
 let seed=7; const R=()=>(seed=(seed*16807)%2147483647)/2147483647;
@@ -248,6 +251,15 @@ function show(t){
   tab=t;document.querySelectorAll('[data-t]').forEach(b=>b.className=b.dataset.t===t?'on':'');
   ({products,orders,settings})[t]().catch(e=>app.innerHTML=`<div class="msg">${esc(e.message)}</div>`);
 }
+async function shrink(file){
+  try{
+    const img=await createImageBitmap(file), k=Math.min(1,1200/Math.max(img.width,img.height));
+    const c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);
+    const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(img,0,0,c.width,c.height);
+    const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',0.82));
+    return blob&&blob.size<file.size?new File([blob],'photo.jpg',{type:'image/jpeg'}):file;
+  }catch{return file}
+}
 async function upload(file){
   const path=crypto.randomUUID()+'.'+(file.name.split('.').pop()||'jpg').toLowerCase().replace(/[^a-z0-9]/g,'');
   const {error}=await db.storage.from('product-images').upload(path,file);
@@ -279,7 +291,7 @@ function edit(p){
       const row={code:$('#code').value.trim(),name:$('#name').value.trim(),price_inr:Number($('#price').value),
         sizes:$('#sizes').value.split(',').map(s=>s.trim().slice(0,20)).filter(Boolean),
         points:[0,1,2,3,4].map(i=>$('#pt'+i).value.trim()).filter(Boolean),available:$('#av').checked};
-      const f=$('#photo').files[0];if(f)row.image_url=await upload(f);
+      const f=$('#photo').files[0];if(f)row.image_url=await upload(await shrink(f));
       const {error}=p.id?await db.from('products').update(row).eq('id',p.id):await db.from('products').insert(row);
       if(error)throw error;show('products');
     }catch(x){say(x.message);$('#ok').disabled=false}
